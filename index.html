@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Barbearia Leal Importes — Sistema de Gestão</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <!-- Firebase -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+    import { getFirestore, collection, addDoc, getDocs, deleteDoc, doc, setDoc, query, orderBy, onSnapshot, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+    import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+
+    // ======================================================
+    // 🔥 CONFIGURE SEU FIREBASE AQUI
+    // ======================================================
+    const firebaseConfig = {
+   apiKey: "AIzaSyD8yL9l8hjrmFsE6cfvcmBn6BdkkzRoUQ0",
+  authDomain: "barbearia-leal-3571e.firebaseapp.com",
+  projectId: "barbearia-leal-3571e",
+  storageBucket: "barbearia-leal-3571e.firebasestorage.app",
+  messagingSenderId: "1010905074718",
+  appId: "1:1010905074718:web:32a33fcf8f04132ccbf20f",
+  measurementId: "G-2EZVPE10Y2"
+    };
+    // ======================================================
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const auth = getAuth(app);
+
+    window.__firebaseDB = db;
+    window.__firebaseAuth = auth;
+    window.__firebaseFns = {
+      collection, addDoc, getDocs, deleteDoc, doc, setDoc, query, orderBy, onSnapshot, Timestamp,
+      signInWithEmailAndPassword, signOut, onAuthStateChanged
+    };
+
+    window.dispatchEvent(new Event('firebase-ready'));
+  </script>
+
+  <!-- jsPDF + SheetJS para exportação -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+</head>
+<body>
+
+  <!-- ===== TELA DE LOGIN ===== -->
+  <div id="login-screen" class="login-screen">
+    <div class="login-card">
+      <div class="login-logo">
+  <img src="logo.png" alt="Barbearia Leal Importes" style="width:90px;height:90px;object-fit:contain;">
+</div>
+      <p class="login-sub">Acesso restrito ao proprietário</p>
+
+      <div class="field-group">
+        <label>E-mail</label>
+        <input type="email" id="login-email" placeholder="seu@email.com" autocomplete="email" />
+      </div>
+      <div class="field-group">
+        <label>Senha</label>
+        <input type="password" id="login-password" placeholder="••••••••" autocomplete="current-password" />
+      </div>
+      <div id="login-error" class="login-error hidden"></div>
+      <button id="login-btn" class="btn-login">Entrar</button>
+    </div>
+  </div>
+
+  <!-- ===== APP PRINCIPAL ===== -->
+  <div id="app" class="app hidden">
+
+   <!-- SIDEBAR -->
+<aside class="sidebar">
+
+  <div class="sidebar-brand">
+    <img src="logo.png" alt="Logo" style="width:50px;height:50px;object-fit:contain;">
+    <div>
+      <span class="brand-name">Barbearia</span>
+      <span class="brand-name em">Leal Importes</span>
+    </div>
+  </div>
+
+      <nav class="sidebar-nav">
+        <button class="nav-item active" data-section="dashboard">
+          <span class="nav-icon">◈</span> Dashboard
+        </button>
+        <button class="nav-item" data-section="registrar">
+          <span class="nav-icon">⊕</span> Registrar Serviço
+        </button>
+        <button class="nav-item" data-section="historico">
+          <span class="nav-icon">≡</span> Histórico
+        </button>
+        <button class="nav-item" data-section="configuracoes">
+          <span class="nav-icon">⚙</span> Configurações
+        </button>
+      </nav>
+
+      <button id="logout-btn" class="btn-logout">
+        <span>↩</span> Sair
+      </button>
+    </aside>
+
+    <!-- CONTEÚDO PRINCIPAL -->
+    <main class="main-content">
+
+      <!-- HEADER MOBILE -->
+      <header class="mobile-header">
+        <button id="menu-toggle" class="menu-toggle">☰</button>
+        <span class="mobile-brand">✂ Barbearia Leal Importes</span>
+        <button id="logout-mobile" class="btn-logout-mobile">↩</button>
+      </header>
+
+      <!-- ===== DASHBOARD ===== -->
+      <section id="section-dashboard" class="section active">
+        <div class="section-header">
+          <h2>Dashboard</h2>
+          <span class="today-badge" id="today-badge"></span>
+        </div>
+
+        <!-- Indicadores -->
+        <div class="stats-grid">
+          <div class="stat-card accent">
+            <div class="stat-label">Serviços Hoje</div>
+            <div class="stat-value" id="stat-servicos-dia">0</div>
+          </div>
+          <div class="stat-card gold">
+            <div class="stat-label">Faturamento Hoje</div>
+            <div class="stat-value" id="stat-faturamento-dia">R$ 0,00</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Serviços no Mês</div>
+            <div class="stat-value" id="stat-servicos-mes">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Faturamento do Mês</div>
+            <div class="stat-value" id="stat-faturamento-mes">R$ 0,00</div>
+          </div>
+          <div class="stat-card wide">
+            <div class="stat-label">🏆 Serviço Mais Vendido</div>
+            <div class="stat-value sm" id="stat-mais-vendido">—</div>
+          </div>
+        </div>
+
+        <!-- Últimas vendas -->
+        <div class="recentes-card">
+          <div class="recentes-header">
+            <h3>Últimas Vendas</h3>
+            <button id="desfazer-btn" class="btn-desfazer">↩ Desfazer Última</button>
+          </div>
+          <div id="recentes-list" class="recentes-list">
+            <div class="empty-state">Nenhuma venda registrada hoje.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== REGISTRAR SERVIÇO ===== -->
+      <section id="section-registrar" class="section">
+        <div class="section-header">
+          <h2>Registrar Serviço</h2>
+          <span class="section-sub">Toque no serviço para registrar</span>
+        </div>
+
+        <div class="services-grid" id="services-grid">
+          <!-- Gerado pelo JS -->
+        </div>
+
+        <!-- Toast de confirmação -->
+        <div id="toast" class="toast hidden">
+          <span id="toast-icon">✓</span>
+          <span id="toast-msg"></span>
+        </div>
+      </section>
+
+      <!-- ===== HISTÓRICO ===== -->
+      <section id="section-historico" class="section">
+        <div class="section-header">
+          <h2>Histórico</h2>
+        </div>
+
+        <div class="historico-filters">
+          <div class="filter-group">
+            <label>Filtrar por dia</label>
+            <input type="date" id="filter-dia" />
+          </div>
+          <div class="filter-group">
+            <label>Filtrar por mês</label>
+            <input type="month" id="filter-mes" />
+          </div>
+          <button id="filter-clear" class="btn-clear-filter">✕ Limpar</button>
+        </div>
+
+        <div class="historico-actions">
+          <button id="export-pdf" class="btn-export pdf">⬇ PDF</button>
+          <button id="export-excel" class="btn-export excel">⬇ Excel</button>
+        </div>
+
+        <div class="historico-summary" id="historico-summary"></div>
+
+        <div class="table-wrapper">
+          <table class="historico-table">
+            <thead>
+              <tr>
+                <th>Serviço</th>
+                <th>Valor</th>
+                <th>Data</th>
+                <th>Hora</th>
+                <th>Ação</th>
+              </tr>
+            </thead>
+            <tbody id="historico-tbody">
+              <tr><td colspan="5" class="empty-state">Nenhum registro encontrado.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ===== CONFIGURAÇÕES ===== -->
+      <section id="section-configuracoes" class="section">
+        <div class="section-header">
+          <h2>Configurações</h2>
+          <span class="section-sub">Altere os valores dos serviços</span>
+        </div>
+
+        <div class="add-service-card">
+          <div class="add-service-head">
+            <h3>Adicionar novo serviço</h3>
+            <span>Será salvo no Firebase e aparecerá nos botões de venda.</span>
+          </div>
+
+          <div class="add-service-form">
+            <div class="field-group compact">
+              <label>Nome do serviço</label>
+              <input type="text" id="new-service-name" placeholder="Ex: Pigmentação" />
+            </div>
+            <div class="field-group compact">
+              <label>Valor</label>
+              <input type="number" id="new-service-value" placeholder="0,00" min="0" step="0.5" />
+            </div>
+            <button id="add-service-btn" class="btn-add-service">+ Adicionar</button>
+          </div>
+        </div>
+
+        <div class="config-list" id="config-list">
+          <!-- Gerado pelo JS -->
+        </div>
+
+        <button id="save-config" class="btn-save-config">Salvar Alterações</button>
+        <div id="config-msg" class="config-msg hidden"></div>
+      </section>
+
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
